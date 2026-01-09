@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Distributed Task Scheduler</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 25px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .status-bar {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-top: 15px;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .status-running {
+            background: #10b981;
+            color: white;
+        }
+
+        .status-error {
+            background: #ef4444;
+            color: white;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+
+        @media (max-width: 1024px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .card h2 {
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e5e7eb;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+            font-family: 'Courier New', monospace;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .button-secondary {
+            background: #6b7280;
+        }
+
+        .button-secondary:hover {
+            background: #4b5563;
+        }
+
+        .button-danger {
+            background: #ef4444;
+        }
+
+        .button-danger:hover {
+            background: #dc2626;
+        }
+
+        .task-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .task-item {
+            background: #f9fafb;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+
+        .task-item h4 {
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .task-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            font-size: 13px;
+            color: #666;
+        }
+
+        .task-info-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .task-info-label {
+            font-weight: 600;
+            color: #555;
+        }
+
+        .priority-high { border-left-color: #ef4444; }
+        .priority-medium { border-left-color: #f59e0b; }
+        .priority-low { border-left-color: #10b981; }
+
+        .status-pending { color: #f59e0b; }
+        .status-running { color: #3b82f6; }
+        .status-completed { color: #10b981; }
+        .status-failed { color: #ef4444; }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .metric-card {
+            background: #f9fafb;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .metric-label {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .log-output {
+            background: #1f2937;
+            color: #10b981;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .help-text {
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 5px;
+        }
+
+        .success-message {
+            background: #d1fae5;
+            color: #065f46;
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            display: none;
+        }
+
+        .error-message {
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 Distributed Task Scheduler</h1>
+            <p>Manage and monitor your distributed tasks</p>
+            <div class="status-bar">
+                <span id="systemStatus" class="status-badge status-running">System: Loading...</span>
+                <span id="redisStatus" class="status-badge">Redis: Checking...</span>
+                <span id="workerStatus" class="status-badge">Workers: 0</span>
+            </div>
+        </header>
+
+        <div class="grid">
+            <!-- Submit Task Card -->
+            <div class="card">
+                <h2>📝 Submit New Task</h2>
+                <div id="submitSuccess" class="success-message"></div>
+                <div id="submitError" class="error-message"></div>
+                
+                <form id="submitTaskForm">
+                    <div class="form-group">
+                        <label>Task Type *</label>
+                        <input type="text" id="taskType" placeholder="e.g., data_processing" required>
+                        <div class="help-text">Unique identifier for the task type</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Priority *</label>
+                        <select id="priority" required>
+                            <option value="0">Critical (Highest)</option>
+                            <option value="1">High</option>
+                            <option value="2" selected>Medium</option>
+                            <option value="3">Low</option>
+                            <option value="4">Background (Lowest)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Payload (JSON)</label>
+                        <textarea id="payload" placeholder='{"key": "value"}'>{}</textarea>
+                        <div class="help-text">Optional JSON data for the task</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Dependencies (comma-separated task IDs)</label>
+                        <input type="text" id="dependencies" placeholder="Leave empty or paste full task IDs">
+                        <div class="help-text">Leave empty for independent tasks. Paste full task IDs (UUIDs) for dependent tasks.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Timeout (seconds)</label>
+                        <input type="number" id="timeout" value="300" min="1">
+                    </div>
+
+                    <div class="form-group">
+                        <label>Max Retries</label>
+                        <input type="number" id="maxRetries" value="3" min="0">
+                    </div>
+
+                    <button type="submit">Submit Task</button>
+                </form>
+            </div>
+
+            <!-- Task Status Check Card -->
+            <div class="card">
+                <h2>🔍 Check Task Status</h2>
+                <div id="statusSuccess" class="success-message"></div>
+                <div id="statusError" class="error-message"></div>
+
+                <div class="form-group">
+                    <label>Task ID</label>
+                    <input type="text" id="taskIdInput" placeholder="Enter task ID">
+                </div>
+
+                <button onclick="checkTaskStatus()">Check Status</button>
+
+                <div id="taskStatusOutput" class="log-output" style="margin-top: 15px; display: none;"></div>
+            </div>
+
+            <!-- Task List Card -->
+            <div class="card full-width">
+                <h2>📋 Task List</h2>
+                <div class="button-group">
+                    <button onclick="loadTasks()">Refresh Tasks</button>
+                    <button class="button-secondary" onclick="loadTasks('PENDING')">Pending Only</button>
+                    <button class="button-secondary" onclick="loadTasks('RUNNING')">Running Only</button>
+                    <button class="button-secondary" onclick="loadTasks('COMPLETED')">Completed Only</button>
+                </div>
+                
+                <div id="taskList" class="task-list" style="margin-top: 20px;">
+                    <p style="text-align: center; color: #666;">Click "Refresh Tasks" to load tasks</p>
+                </div>
+            </div>
+
+            <!-- System Metrics Card -->
+            <div class="card full-width">
+                <h2>📊 System Metrics</h2>
+                <button onclick="loadMetrics()">Refresh Metrics</button>
+                
+                <div id="metricsDisplay" class="metrics-grid" style="margin-top: 20px;">
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Total Tasks</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Completed</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Failed</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Active Workers</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Avg Wait Time</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Avg Execution Time</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Use relative URL so it works with any port
+        const API_BASE = '';
+
+        // Helper function to parse dates (handles both ISO strings and timestamps)
+        function formatDate(dateValue) {
+            if (!dateValue) return 'N/A';
+            // Try parsing as ISO string first
+            let date = new Date(dateValue);
+            // If invalid, try parsing as timestamp
+            if (isNaN(date.getTime())) {
+                date = new Date(parseFloat(dateValue) * 1000);
+            }
+            return isNaN(date.getTime()) ? 'N/A' : date.toLocaleString();
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            checkSystemHealth();
+            setInterval(checkSystemHealth, 10000); // Check every 10 seconds
+        });
+
+        // Submit Task Form Handler
+        document.getElementById('submitTaskForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const successDiv = document.getElementById('submitSuccess');
+            const errorDiv = document.getElementById('submitError');
+            successDiv.style.display = 'none';
+            errorDiv.style.display = 'none';
+
+            try {
+                const payload = document.getElementById('payload').value.trim();
+                const dependencies = document.getElementById('dependencies').value.trim();
+
+                // Parse dependencies and filter out empty values
+                const depArray = dependencies 
+                    ? dependencies.split(',').map(d => d.trim()).filter(d => d.length > 0)
+                    : [];
+
+                const taskData = {
+                    task_type: document.getElementById('taskType').value,
+                    priority: parseInt(document.getElementById('priority').value),
+                    payload: payload ? JSON.parse(payload) : {},
+                    dependencies: depArray,
+                    timeout: parseInt(document.getElementById('timeout').value),
+                    max_retries: parseInt(document.getElementById('maxRetries').value)
+                };
+
+                const response = await fetch(`${API_BASE}/api/v1/tasks`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(taskData)
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to submit task');
+                }
+
+                const result = await response.json();
+                successDiv.textContent = `✓ Task submitted successfully! Task ID: ${result.task_id}`;
+                successDiv.style.display = 'block';
+                
+                // Populate task ID in status check
+                document.getElementById('taskIdInput').value = result.task_id;
+                
+                // Reset form
+                document.getElementById('submitTaskForm').reset();
+                document.getElementById('priority').value = 'MEDIUM';
+                document.getElementById('timeout').value = '300';
+                document.getElementById('maxRetries').value = '3';
+                document.getElementById('payload').value = '{}';
+
+            } catch (error) {
+                errorDiv.textContent = `✗ Error: ${error.message}`;
+                errorDiv.style.display = 'block';
+            }
+        });
+
+        // Check System Health
+        async function checkSystemHealth() {
+            try {
+                const response = await fetch(`${API_BASE}/api/v1/health`);
+                const health = await response.json();
+
+                document.getElementById('systemStatus').textContent = `System: ${health.status}`;
+                document.getElementById('systemStatus').className = `status-badge ${health.status === 'healthy' ? 'status-running' : 'status-error'}`;
+
+                // Parse components array to find redis and worker status
+                let redisStatus = 'unknown';
+                let workerCount = 0;
+                if (health.components && Array.isArray(health.components)) {
+                    health.components.forEach(comp => {
+                        if (comp.name === 'redis') {
+                            redisStatus = comp.status === 'healthy' ? 'connected' : comp.status;
+                        }
+                        if (comp.name === 'workers' && comp.details) {
+                            workerCount = comp.details.active_workers || 0;
+                        }
+                    });
+                }
+
+                document.getElementById('redisStatus').textContent = `Redis: ${redisStatus}`;
+                document.getElementById('redisStatus').className = `status-badge ${redisStatus === 'connected' ? 'status-running' : 'status-error'}`;
+
+                document.getElementById('workerStatus').textContent = `Workers: ${workerCount}`;
+
+            } catch (error) {
+                document.getElementById('systemStatus').textContent = 'System: Error';
+                document.getElementById('systemStatus').className = 'status-badge status-error';
+            }
+        }
+
+        // Check Task Status
+        async function checkTaskStatus() {
+            const taskId = document.getElementById('taskIdInput').value.trim();
+            const outputDiv = document.getElementById('taskStatusOutput');
+            const successDiv = document.getElementById('statusSuccess');
+            const errorDiv = document.getElementById('statusError');
+            
+            successDiv.style.display = 'none';
+            errorDiv.style.display = 'none';
+
+            if (!taskId) {
+                errorDiv.textContent = 'Please enter a task ID';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/api/v1/tasks/${taskId}`);
+                
+                if (!response.ok) {
+                    throw new Error('Task not found');
+                }
+
+                const task = await response.json();
+                outputDiv.textContent = JSON.stringify(task, null, 2);
+                outputDiv.style.display = 'block';
+
+            } catch (error) {
+                errorDiv.textContent = `✗ Error: ${error.message}`;
+                errorDiv.style.display = 'block';
+                outputDiv.style.display = 'none';
+            }
+        }
+
+        // Load Tasks
+        async function loadTasks(status = null) {
+            const taskListDiv = document.getElementById('taskList');
+            taskListDiv.innerHTML = '<p style="text-align: center; color: #666;">Loading tasks...</p>';
+
+            try {
+                let url = `${API_BASE}/api/v1/tasks`;
+                if (status) {
+                    url += `?status=${status}`;
+                }
+
+                const response = await fetch(url);
+                const data = await response.json();
+                const tasks = data.tasks || [];
+
+                if (tasks.length === 0) {
+                    taskListDiv.innerHTML = '<p style="text-align: center; color: #666;">No tasks found</p>';
+                    return;
+                }
+
+                taskListDiv.innerHTML = tasks.map(task => `
+                    <div class="task-item priority-${task.priority.toLowerCase()}">
+                        <h4>Task: ${task.task_type} <span class="status-${task.status.toLowerCase()}">(${task.status})</span></h4>
+                        <div class="task-info">
+                            <div class="task-info-item">
+                                <span class="task-info-label">Task ID:</span>
+                                <span>${task.task_id}</span>
+                            </div>
+                            <div class="task-info-item">
+                                <span class="task-info-label">Priority:</span>
+                                <span>${task.priority}</span>
+                            </div>
+                            <div class="task-info-item">
+                                <span class="task-info-label">Created:</span>
+                                <span>${formatDate(task.created_at)}</span>
+                            </div>
+                            ${task.started_at ? `
+                            <div class="task-info-item">
+                                <span class="task-info-label">Started:</span>
+                                <span>${formatDate(task.started_at)}</span>
+                            </div>
+                            ` : ''}
+                            ${task.completed_at ? `
+                            <div class="task-info-item">
+                                <span class="task-info-label">Completed:</span>
+                                <span>${formatDate(task.completed_at)}</span>
+                            </div>
+                            ` : ''}
+                            <div class="task-info-item">
+                                <span class="task-info-label">Retries:</span>
+                                <span>${task.retry_count} / ${task.max_retries || 3}</span>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (error) {
+                taskListDiv.innerHTML = `<p style="text-align: center; color: #ef4444;">Error loading tasks: ${error.message}</p>`;
+            }
+        }
+
+        // Load Metrics
+        async function loadMetrics() {
+            const metricsDiv = document.getElementById('metricsDisplay');
+
+            try {
+                const response = await fetch(`${API_BASE}/api/v1/metrics`);
+                const metrics = await response.text();
+
+                // Parse Prometheus metrics (simplified)
+                const lines = metrics.split('\n');
+                const metricsData = {};
+
+                lines.forEach(line => {
+                    if (line.startsWith('tasks_submitted_total')) {
+                        metricsData.total = parseFloat(line.split(' ')[1]) || 0;
+                    } else if (line.startsWith('tasks_completed_total')) {
+                        metricsData.completed = parseFloat(line.split(' ')[1]) || 0;
+                    } else if (line.startsWith('tasks_failed_total')) {
+                        metricsData.failed = parseFloat(line.split(' ')[1]) || 0;
+                    } else if (line.startsWith('active_workers')) {
+                        metricsData.workers = parseFloat(line.split(' ')[1]) || 0;
+                    }
+                });
+
+                metricsDiv.innerHTML = `
+                    <div class="metric-card">
+                        <div class="metric-value">${metricsData.total || 0}</div>
+                        <div class="metric-label">Total Tasks</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">${metricsData.completed || 0}</div>
+                        <div class="metric-label">Completed</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">${metricsData.failed || 0}</div>
+                        <div class="metric-label">Failed</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">${metricsData.workers || 0}</div>
+                        <div class="metric-label">Active Workers</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Avg Wait Time</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-value">-</div>
+                        <div class="metric-label">Avg Execution Time</div>
+                    </div>
+                `;
+
+            } catch (error) {
+                metricsDiv.innerHTML = `<p style="text-align: center; color: #ef4444;">Error loading metrics: ${error.message}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>

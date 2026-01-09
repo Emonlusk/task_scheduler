@@ -1,0 +1,192 @@
+# Docker Compose configuration for local development and testing
+
+version: '3.8'
+
+services:
+  # ============================================================================
+  # Redis - Message Broker and State Store
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: task-scheduler-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 2gb
+      --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    networks:
+      - task-scheduler-network
+
+  # ============================================================================
+  # Task Scheduler API
+  # ============================================================================
+  task-scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: task-scheduler-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Redis configuration
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - REDIS_PASSWORD=
+      - REDIS_MAX_CONNECTIONS=50
+      
+      # API configuration
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      
+      # Worker configuration
+      - WORKER_AUTO_START=true
+      - WORKER_POOL_SIZE=10
+      - WORKER_HEARTBEAT_INTERVAL=15
+      - WORKER_HEARTBEAT_TIMEOUT=45
+      
+      # Queue configuration
+      - QUEUE_MAX_SIZE=100000
+      - QUEUE_ALGORITHM=fifo
+      - QUEUE_AGING_ENABLED=true
+      - QUEUE_AGING_INTERVAL=300
+      
+      # Task configuration
+      - TASK_DEFAULT_TIMEOUT=300
+      - TASK_MAX_RETRIES=3
+      - TASK_RESULT_TTL=3600
+      
+      # Rate limiting
+      - RATE_LIMIT_ENABLED=true
+      - RATE_LIMIT_MAX_REQUESTS=1000
+      - RATE_LIMIT_WINDOW=60
+      
+      # Deduplication
+      - DEDUP_ENABLED=true
+      - DEDUP_WINDOW_TTL=300
+      
+      # Circuit breaker
+      - CIRCUIT_BREAKER_FAILURE_THRESHOLD=5
+      - CIRCUIT_BREAKER_RECOVERY_TIMEOUT=60
+      - CIRCUIT_BREAKER_SUCCESS_THRESHOLD=2
+      
+      # Logging
+      - LOG_LEVEL=INFO
+      - LOG_FORMAT=json
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - task-scheduler-network
+    volumes:
+      - ./logs:/app/logs
+
+  # ============================================================================
+  # Worker Pool (Scaled Separately)
+  # ============================================================================
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - WORKER_AUTO_START=true
+      - WORKER_POOL_SIZE=20
+      - API_HOST=0.0.0.0
+      - API_PORT=8001  # Different port to avoid conflict
+    depends_on:
+      redis:
+        condition: service_healthy
+      task-scheduler:
+        condition: service_healthy
+    networks:
+      - task-scheduler-network
+    deploy:
+      replicas: 3  # Run 3 worker instances
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  # ============================================================================
+  # Prometheus - Metrics Collection (Optional)
+  # ============================================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: task-scheduler-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+    networks:
+      - task-scheduler-network
+    depends_on:
+      - task-scheduler
+
+  # ============================================================================
+  # Grafana - Metrics Visualization (Optional)
+  # ============================================================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: task-scheduler-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=redis-datasource
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks:
+      - task-scheduler-network
+    depends_on:
+      - prometheus
+
+# ============================================================================
+# Networks
+# ============================================================================
+networks:
+  task-scheduler-network:
+    driver: bridge
+
+# ============================================================================
+# Volumes
+# ============================================================================
+volumes:
+  redis-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
